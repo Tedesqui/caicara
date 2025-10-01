@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Concierge Caiçara - Angra dos Reis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet" />
+    <style>
+        body { font-family: 'Inter', sans-serif; overflow: hidden; }
+        #chat-window {
+            background-image: linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.7)), url('images/angra_background.jpg');
+            background-size: cover; background-position: center;
+        }
+        .hidden { display: none; }
+        .mic-wrapper { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+        .recording button {
+            transform: scale(1.2); background-color: #ef4444 !important; /* Vermelho para gravar */
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+    </style>
+</head>
+<body class="bg-slate-800 flex items-center justify-center h-dvh">
+    <div id="main-container" class="flex flex-col w-screen h-dvh bg-white md:w-full md:max-w-xl md:h-[90vh] md:max-h-[800px] md:rounded-2xl md:shadow-2xl">
+        
+        <header class="bg-blue-800 text-white p-4 rounded-t-2xl shadow-md flex items-center space-x-4">
+            <img src="images/concierge_avatar.jpg" alt="Avatar do Concierge Caiçara" class="h-16 w-16 rounded-full object-cover border-2 border-white" />
+            <div>
+                <h1 class="text-xl font-bold">Concierge Caiçara</h1>
+                <p class="text-sm text-blue-100">Seu guia local para o melhor de Angra.</p>
+            </div>
+        </header>
+
+        <main id="chat-window" class="flex-1 p-6 overflow-y-auto">
+            </main>
+
+        <footer class="p-2 bg-white rounded-b-2xl border-t border-slate-200">
+            <form id="chat-form" class="flex items-center bg-slate-100 rounded-full p-1.5">
+                <input type="text" id="user-input" placeholder="Fale ou escreva..." class="flex-1 bg-transparent border-none focus:ring-0 text-slate-800 placeholder-slate-500 px-4" autocomplete="off" />
+                <button type="submit" id="send-button" class="bg-blue-600 hover:bg-blue-700 text-white rounded-full p-2.5 transition-colors duration-300 ml-2 hidden">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" /></svg>
+                </button>
+                <div class="mic-wrapper">
+                    <button type="button" id="mic-button" class="bg-blue-600 hover:bg-blue-700 text-white rounded-full p-2.5 transition-colors duration-300 ml-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z" clip-rule="evenodd" /></svg>
+                    </button>
+                </div>
+            </form>
+        </footer>
+    </div>
+
+    <script>
+        const chatWindow = document.getElementById('chat-window');
+        const chatForm = document.getElementById('chat-form');
+        const userInput = document.getElementById('user-input');
+        const sendButton = document.getElementById('send-button');
+        const micButton = document.getElementById('mic-button');
+        const micWrapper = micButton.parentElement;
+
+        const uiText = {
+            welcome_message: 'Olá! Sou Caio, seu concierge Caiçara em Angra. O que você gostaria de fazer hoje à noite?',
+            listening: '🎙️ Ouvindo...',
+            typing_indicator: 'Consultando as dicas locais...',
+            error_message: 'Opa, deu um probleminha na minha conexão. Tente de novo em um instante.',
+            mic_denied: 'Você precisa permitir o uso do microfone no seu navegador.',
+        };
+
+        // --- Lógica de envio de mensagem ---
+        async function sendMessage(directMessage = null) {
+            const message = directMessage || userInput.value.trim();
+            if (!message) return;
+
+            appendMessage(message, 'user');
+            if (directMessage === null) { userInput.value = ''; userInput.dispatchEvent(new Event('input')); }
+            showTypingIndicator();
+            
+            try {
+                const response = await fetch('/api/get-recommendation', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_prompt: message }),
+                });
+                if (!response.ok) throw new Error('Falha na API');
+                
+                const data = await response.json();
+                removeTypingIndicator();
+                appendMessage(data.reply, 'ai');
+
+            } catch (error) {
+                console.error('Erro:', error);
+                removeTypingIndicator();
+                appendMessage(uiText.error_message, 'ai');
+            }
+        }
+
+        // --- Funções Auxiliares de UI ---
+        function appendMessage(text, sender) {
+            const messageWrapper = document.createElement('div');
+            const messageBubble = document.createElement('div');
+            
+            if (sender === 'user') {
+                messageWrapper.className = 'flex justify-end mb-4';
+                messageBubble.className = 'bg-blue-600 text-white rounded-lg rounded-br-none p-3 max-w-md';
+            } else { // AI ou System
+                messageWrapper.className = 'flex justify-start mb-4';
+                messageBubble.className = 'bg-slate-200 text-slate-800 rounded-lg rounded-bl-none p-3 max-w-md';
+            }
+            messageBubble.innerHTML = `<p class="text-sm">${text.replace(/\n/g, '<br>')}</p>`;
+            messageWrapper.appendChild(messageBubble);
+            chatWindow.appendChild(messageWrapper);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        function showTypingIndicator() {
+            const ind = `<div id="typing-indicator" class="flex justify-start mb-4"><div class="bg-slate-200 text-slate-800 rounded-lg rounded-bl-none p-3 max-w-lg"><div class="flex items-center space-x-1"><span class="text-sm">${uiText.typing_indicator}</span><div class="h-2 w-2 bg-slate-400 rounded-full animate-bounce [animation-delay:-0.3s]"></div><div class="h-2 w-2 bg-slate-400 rounded-full animate-bounce [animation-delay:-0.15s]"></div><div class="h-2 w-2 bg-slate-400 rounded-full animate-bounce"></div></div></div></div>`;
+            chatWindow.insertAdjacentHTML('beforeend', ind);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+        function removeTypingIndicator() { document.getElementById('typing-indicator')?.remove(); }
+        
+        // --- Lógica do Reconhecimento de Voz ---
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            const recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.lang = 'pt-BR';
+
+            recognition.onstart = () => micWrapper.classList.add('recording');
+            recognition.onend = () => micWrapper.classList.remove('recording');
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript.trim();
+                if (transcript) sendMessage(transcript);
+            };
+            recognition.onerror = (event) => {
+                if (event.error === 'not-allowed') alert(uiText.mic_denied);
+                console.error('Erro no reconhecimento de voz:', event.error);
+            };
+            micButton.addEventListener('click', () => recognition.start());
+        } else {
+            micWrapper.style.display = 'none'; // Esconde o microfone se não for suportado
+        }
+
+        // --- Event Listeners Iniciais ---
+        chatForm.addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
+        userInput.addEventListener('input', () => {
+            if (userInput.value.trim() !== '') {
+                sendButton.classList.remove('hidden');
+                micWrapper.classList.add('hidden');
+            } else {
+                sendButton.classList.add('hidden');
+                micWrapper.classList.remove('hidden');
+            }
+        });
+        
+        window.onload = () => {
+            appendMessage(uiText.welcome_message, 'ai');
+            userInput.focus();
+        };
+    </script>
+</body>
+</html>

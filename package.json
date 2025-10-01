@@ -1,0 +1,9 @@
+{
+    "name": "concierge-angra-ai-backend",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Backend para o Concierge de Eventos e Vida Noturna de Angra dos Reis",
+    "dependencies": {
+        "openai": "^4.0.0"
+    }
+}
